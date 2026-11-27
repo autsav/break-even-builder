@@ -1,0 +1,957 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Break-Even Builder</title>
+<meta name="description" content="Work out how many covers a day your restaurant needs to break even.">
+<style>
+:root{
+  color-scheme:light dark;
+  --bg:#ECEFE8; --surface:#FAFBF7; --sunk:#E1E5DC;
+  --ink:#24142B; --muted:#5A4E62; --line:#C6CCC0; --field-line:#7B6F82;
+  --brand:#4A2357; --brand-ink:#FBF7FC;
+  --accent:#E3A712; --accent-ink:#24142B;
+  --profit:#17694A; --profit-soft:#CFE6DA;
+  --loss:#A8203F; --loss-soft:#F3D3DA;
+  --focus:#4A2357;
+  --display:"Avenir Next Condensed","Bahnschrift","sans-serif-condensed","Roboto Condensed","Arial Narrow",system-ui,sans-serif;
+  --body:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+}
+@media (prefers-color-scheme:dark){
+  :root{
+    --bg:#1A1120; --surface:#251A2D; --sunk:#2F2238;
+    --ink:#F3ECF4; --muted:#BDB0C4; --line:#43334D; --field-line:#8F8198;
+    --brand:#F0B93A; --brand-ink:#1A1120;
+    --accent:#F0B93A; --accent-ink:#1A1120;
+    --profit:#62CFA0; --profit-soft:#1F4638;
+    --loss:#F58AA3; --loss-soft:#55202F;
+    --focus:#F0B93A;
+  }
+}
+*,*::before,*::after{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%;scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 var(--body)}
+h1,h2,h3,p,ul,ol,fieldset,figure{margin:0;padding:0}
+fieldset{border:0;min-width:0}
+ul,ol{list-style:none}
+button,input{font:inherit;color:inherit}
+[hidden]{display:none!important}
+:focus-visible{outline:3px solid var(--focus);outline-offset:2px;border-radius:4px}
+h1:focus,h2:focus{outline:none}
+h1:focus-visible,h2:focus-visible{outline:3px solid var(--focus);outline-offset:4px}
+.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.wrap{max-width:760px;margin:0 auto;padding:0 16px}
+.num{font-family:var(--display);font-variant-numeric:tabular-nums;font-stretch:condensed}
+
+/* ---------- top bar & hero ---------- */
+.bar{padding:14px 0;border-bottom:2px solid var(--ink)}
+.bar b{font-family:var(--display);font-stretch:condensed;font-size:1.125rem;font-weight:700;letter-spacing:.01em}
+.hero{padding-top:36px;padding-bottom:40px}
+.hero h1{font-family:var(--display);font-stretch:condensed;font-weight:800;font-size:clamp(2.5rem,11.5vw,4.75rem);line-height:.98;letter-spacing:-.012em;max-width:13ch}
+.hero .sub{margin-top:18px;font-size:1.125rem;max-width:34em;color:var(--muted)}
+.hero .btn{margin-top:24px}
+.hero svg{display:block;width:100%;height:auto;margin-top:30px}
+.benefits{margin-top:26px;display:grid;gap:10px}
+.benefits li{padding-left:22px;position:relative}
+.benefits li::before{content:"";position:absolute;left:0;top:.52em;width:12px;height:6px;background:var(--accent);border-radius:1px}
+
+/* ---------- buttons ---------- */
+.btn{display:inline-flex;align-items:center;justify-content:center;min-height:48px;padding:10px 22px;border:2px solid var(--brand);border-radius:8px;background:var(--brand);color:var(--brand-ink);font-weight:650;font-size:1rem;cursor:pointer;text-decoration:none}
+.btn.ghost{background:transparent;color:var(--ink);border-color:var(--field-line)}
+.btn.small{min-height:44px;padding:8px 14px;font-size:.9375rem}
+.btn:active{transform:translateY(1px)}
+
+/* ---------- tool shell ---------- */
+.tool{padding-top:8px;padding-bottom:56px;scroll-margin-top:8px}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:18px 16px}
+.panel + .panel{margin-top:14px}
+.region legend{font-weight:650;margin-bottom:10px}
+.seg{display:grid;grid-template-columns:1fr 1fr;border:2px solid var(--ink);border-radius:10px;overflow:hidden}
+.seg label{position:relative;display:flex;align-items:center;justify-content:center;min-height:48px;font-weight:650;cursor:pointer}
+.seg input{position:absolute;opacity:0;inset:0;width:100%;height:100%;margin:0;cursor:pointer}
+.seg label:has(input:checked){background:var(--ink);color:var(--surface)}
+.seg label:has(input:focus-visible){outline:3px solid var(--focus);outline-offset:-5px}
+.region .row{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;margin-top:12px}
+.region .row p{flex:1 1 220px;color:var(--muted);font-size:.9375rem}
+
+/* ---------- progress rail ---------- */
+.progress{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:8px}
+.progress strong{font-weight:650}
+.progress span{color:var(--muted);font-size:.9375rem}
+.rail{display:grid;grid-template-columns:repeat(7,1fr);gap:3px}
+.rail button{min-height:44px;padding:0;border:0;border-bottom:5px solid var(--line);background:none;color:var(--muted);cursor:pointer;font-family:var(--display);font-stretch:condensed;font-variant-numeric:tabular-nums;font-size:1.0625rem;font-weight:600}
+.rail button.done{border-bottom-color:var(--ink);color:var(--ink)}
+.rail button[aria-current]{border-bottom-color:var(--accent);color:var(--ink);font-weight:800}
+.rail button:disabled{cursor:default;opacity:.75}
+
+/* ---------- steps ---------- */
+.step-head{display:flex;gap:12px;align-items:baseline;margin:22px 0 4px}
+.step-head .n{font-family:var(--display);font-stretch:condensed;font-weight:800;font-size:2.5rem;line-height:1;color:var(--accent-ink);background:var(--accent);padding:2px 8px 0;border-radius:4px;font-variant-numeric:tabular-nums}
+.step-head h2{font-family:var(--display);font-stretch:condensed;font-weight:700;font-size:1.75rem;line-height:1.1}
+.step-intro{color:var(--muted);margin-bottom:18px;max-width:38em}
+.fields{display:grid;grid-template-columns:minmax(0,1fr);gap:18px}
+.field label,.field .lab{display:block;font-weight:600;margin-bottom:6px}
+.opt{font-weight:400;font-size:.8125rem;color:var(--muted);margin-left:6px;border:1px solid var(--line);border-radius:99px;padding:1px 8px;white-space:nowrap}
+.inp{display:flex;align-items:stretch;border:1.5px solid var(--field-line);border-radius:8px;background:var(--bg);overflow:hidden}
+.inp:focus-within{outline:3px solid var(--focus);outline-offset:1px}
+.inp input{flex:1;min-width:0;min-height:48px;padding:8px 12px;border:0;background:none;font-size:1.0625rem;font-variant-numeric:tabular-nums;outline:none}
+.inp input::placeholder{color:var(--muted);opacity:.75}
+.inp .unit{display:flex;align-items:center;padding:0 12px;background:var(--sunk);color:var(--muted);font-size:.875rem;white-space:nowrap;border-left:1px solid var(--line)}
+.field.bad .inp{border-color:var(--loss);border-width:2px}
+.field.off{opacity:.5}
+.hint{margin-top:5px;font-size:.875rem;color:var(--muted)}
+.err{margin-top:5px;font-size:.9375rem;font-weight:600;color:var(--loss)}
+.field label.switch{margin:0}
+.switch,.field label.switch{display:flex;align-items:center;gap:12px;min-height:48px;cursor:pointer;font-weight:600}
+.switch span{flex:1;min-width:0}
+.switch input{appearance:none;-webkit-appearance:none;flex:none;width:52px;height:30px;margin:0;border-radius:99px;border:2px solid var(--field-line);background:var(--bg);position:relative;cursor:pointer}
+.switch input::after{content:"";position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:var(--field-line);transition:transform .15s}
+.switch input:checked{background:var(--profit);border-color:var(--profit)}
+.switch input:checked::after{transform:translateX(22px);background:var(--surface)}
+.pair{border-left:4px solid var(--line);padding-left:14px;display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
+.mix-total{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-top:18px;padding:12px 14px;border-radius:8px;border:2px solid var(--profit);background:var(--profit-soft)}
+.mix-total b{white-space:nowrap;font-family:var(--display);font-stretch:condensed;font-size:1.5rem;font-variant-numeric:tabular-nums}
+.mix-total.bad{border-color:var(--loss);background:var(--loss-soft)}
+.mix-total span{font-size:.9375rem;text-align:right}
+details.adv{margin-top:22px;border-top:1px solid var(--line);padding-top:6px}
+summary{min-height:44px;display:flex;align-items:center;gap:8px;cursor:pointer;font-weight:600;list-style:none}
+summary::-webkit-details-marker{display:none}
+summary::before{content:"+";display:inline-flex;width:22px;height:22px;align-items:center;justify-content:center;border:1.5px solid var(--field-line);border-radius:4px;font-weight:700;line-height:1}
+details[open]>summary::before{content:"–"}
+details.adv .fields{margin-top:8px}
+.nav{display:flex;gap:10px;margin-top:26px}
+.nav .btn{flex:1}
+.nav .btn.ghost{flex:0 0 auto}
+.alert{border:2px solid var(--loss);background:var(--loss-soft);border-radius:10px;padding:12px 14px;margin-bottom:14px}
+.alert b{display:block;margin-bottom:4px}
+.alert li{padding-left:16px;position:relative}
+.alert li::before{content:"";position:absolute;left:2px;top:.6em;width:6px;height:6px;border-radius:50%;background:var(--loss)}
+
+/* ---------- results ---------- */
+.res-head{display:flex;flex-wrap:wrap;gap:10px;justify-content:space-between;align-items:flex-end;margin-bottom:14px}
+.res-head h2{font-family:var(--display);font-stretch:condensed;font-weight:800;font-size:2rem;line-height:1.05}
+.res-head p{color:var(--muted)}
+.res-actions{display:flex;gap:8px;flex-wrap:wrap}
+.tiles{display:grid;grid-template-columns:minmax(0,1fr);gap:10px}
+.tile{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:14px;min-width:0;display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:12px;align-items:center}
+.tile .s{grid-column:1}
+.tile .v{grid-column:2;grid-row:1/span 2}
+.tile.docket{display:block}
+.tile .k{font-size:.875rem;color:var(--muted);line-height:1.3}
+.tile .v{font-family:var(--display);font-stretch:condensed;font-weight:800;font-variant-numeric:tabular-nums;font-size:1.75rem;line-height:1.05;white-space:nowrap}
+.tile .s{font-size:.875rem;color:var(--muted);margin-top:2px}
+.tile.docket{grid-column:1/-1;background:var(--accent);color:var(--accent-ink);border:0;border-radius:4px 4px 12px 12px;padding:26px 18px 18px;position:relative}
+.tile.docket::before{content:"";position:absolute;left:0;right:0;top:-1px;height:9px;background:radial-gradient(circle at 8px 0,var(--bg) 5.5px,transparent 6px) 0 0/16px 9px repeat-x}
+.tile.docket .k,.tile.docket .s{color:var(--accent-ink);font-size:1rem}
+.tile.docket .v{font-size:clamp(4.5rem,27vw,8rem);line-height:.86;letter-spacing:-.02em;margin-top:8px}
+.tile.docket .v small{font-size:1.5rem;font-weight:700;letter-spacing:0;margin-left:6px}
+.tile.docket.none .v{font-size:clamp(2.5rem,13vw,4rem);line-height:1;white-space:normal}
+.reading{margin-top:14px;font-size:1.0625rem;border-left:5px solid var(--ink);padding:4px 0 4px 14px;max-width:40em}
+.block{margin-top:14px}
+.block h3{font-family:var(--display);font-stretch:condensed;font-weight:700;font-size:1.375rem;line-height:1.15}
+.block .cap{color:var(--muted);font-size:.9375rem;margin:2px 0 12px}
+.chart svg{display:block;width:100%;height:auto;overflow:visible}
+.chart text{font-family:var(--body);font-size:12px;fill:var(--muted)}
+.chart .grid{stroke:var(--line);stroke-width:1}
+.chart .zero{stroke:var(--ink);stroke-width:1.5}
+.chart .pl{fill:none;stroke:var(--ink);stroke-width:2.5;stroke-linejoin:round;stroke-linecap:round}
+.chart .a-loss{fill:var(--loss);opacity:.2}
+.chart .a-profit{fill:var(--profit);opacity:.22}
+.chart .t-loss{fill:var(--loss);font-weight:700}
+.chart .t-profit{fill:var(--profit);font-weight:700}
+.chart .be-line{stroke:var(--ink);stroke-width:1.5;stroke-dasharray:4 4}
+.chart .be-dot{fill:var(--accent);stroke:var(--ink);stroke-width:2}
+.chart .be-text{fill:var(--ink);font-weight:700;font-size:13px}
+.chart .halo{stroke:var(--surface);stroke-width:4;paint-order:stroke;stroke-linejoin:round}
+.tablewrap{overflow-x:auto;margin-top:6px}
+table{border-collapse:collapse;width:100%;font-size:.9375rem;font-variant-numeric:tabular-nums}
+th,td{padding:9px 8px;text-align:right;border-bottom:1px solid var(--line);white-space:nowrap}
+th:first-child,td:first-child{text-align:left}
+thead th{font-weight:600;color:var(--muted);font-size:.875rem;vertical-align:bottom;white-space:normal}
+.scen td:first-child,.scen th:first-child{white-space:normal}
+.scen td.n{font-family:var(--display);font-stretch:condensed;font-weight:700;font-size:1.25rem}
+.up{color:var(--loss);font-weight:650}
+.down{color:var(--profit);font-weight:650}
+.bars{display:grid;gap:12px}
+.bars .top{display:flex;justify-content:space-between;gap:12px;align-items:baseline}
+.bars .top b{font-family:var(--display);font-stretch:condensed;font-variant-numeric:tabular-nums;font-size:1.1875rem;white-space:nowrap}
+.bars .top i{font-style:normal;color:var(--muted);font-size:.875rem;margin-left:6px;font-family:var(--body);font-weight:400}
+.bars .track{height:12px;background:var(--sunk);border-radius:3px;margin-top:4px;overflow:hidden}
+.bars .fill{height:100%;background:var(--brand);border-radius:3px;min-width:2px}
+.bars.var .fill{background:var(--loss)}
+.bars .sum{border-top:2px solid var(--ink);padding-top:10px}
+.copyrow{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:center;margin-top:18px}
+.copyrow .btn.ok{background:var(--profit);border-color:var(--profit);color:var(--surface)}
+#copyFallback{width:100%;min-height:150px;margin-top:10px;padding:10px;border:1.5px solid var(--field-line);border-radius:8px;background:var(--bg);color:var(--ink);font:14px/1.4 ui-monospace,Menlo,Consolas,monospace}
+.note{margin-top:18px;color:var(--muted);font-size:.875rem}
+footer{border-top:1px solid var(--line);padding:18px 0 28px;color:var(--muted);font-size:.875rem}
+
+@media (min-width:720px){
+  .wrap{padding:0 24px}
+  .hero{padding-top:64px;padding-bottom:56px}
+  .benefits{grid-template-columns:repeat(3,1fr);gap:22px}
+  .benefits li{padding:14px 0 0;border-top:6px solid var(--accent)}
+  .benefits li::before{display:none}
+  .panel{padding:26px 28px}
+  .fields.two{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:20px 24px}
+  .fields.two .wide{grid-column:1/-1}
+  .tiles{grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+  .tile{padding:18px;display:block}
+  .tile .v{margin-top:8px;font-size:clamp(1.5rem,3.4vw,2rem)}
+  .tile.docket{padding:34px 28px 24px}
+  .nav{justify-content:space-between}
+  .nav .btn{flex:0 0 auto;min-width:200px}
+  .nav .btn.ghost{min-width:0}
+}
+@media (prefers-reduced-motion:reduce){
+  html{scroll-behavior:auto}
+  *,*::before,*::after{transition:none!important;animation:none!important}
+}
+</style>
+</head>
+<body>
+<header class="bar"><div class="wrap"><b>Break-Even Builder</b></div></header>
+
+<main>
+<section class="hero wrap" aria-labelledby="heroH">
+  <h1 id="heroH">How many covers a day keep your doors open?</h1>
+  <p class="sub">Put in your rent, payroll, menu price and delivery mix. Seven short steps later you have the number your restaurant has to hit before it earns a penny.</p>
+  <a class="btn" href="#tool" id="startBtn">Start</a>
+  <svg viewBox="0 0 720 120" aria-hidden="true" focusable="false" preserveAspectRatio="none">
+    <line x1="0" y1="78" x2="720" y2="78" stroke="var(--ink)" stroke-width="1.5"/>
+    <path d="M0 116 L330 78 L720 12 L720 78 L330 78 Z" fill="var(--profit)" opacity=".22"/>
+    <path d="M0 116 L330 78 L0 78 Z" fill="var(--loss)" opacity=".2"/>
+    <path d="M0 116 L330 78 L720 12" fill="none" stroke="var(--ink)" stroke-width="3" stroke-linecap="round"/>
+    <circle cx="330" cy="78" r="8" fill="var(--accent)" stroke="var(--ink)" stroke-width="2.5"/>
+  </svg>
+  <ul class="benefits">
+    <li>Counts the costs quick sums leave out: delivery commission, card fees, service charge, turnover rent.</li>
+    <li>Shows how the answer moves if spend drops, rent rises or more orders shift to delivery apps.</li>
+    <li>Nothing to sign up for. Your numbers stay in this browser.</li>
+  </ul>
+</section>
+
+<section class="tool wrap" id="tool" aria-label="Break-even calculator">
+  <noscript><p class="alert">This calculator needs JavaScript turned on.</p></noscript>
+  <div id="fatal" class="alert" role="alert" hidden><b>The calculator did not load.</b>Reload the page to try again.</div>
+
+  <div id="formView">
+    <fieldset class="panel region">
+      <legend>Where do you trade?</legend>
+      <div class="seg" id="regionSeg"></div>
+      <div class="row">
+        <p id="regionNote"></p>
+        <button type="button" class="btn ghost small" id="fillBtn">Fill with example numbers</button>
+      </div>
+    </fieldset>
+
+    <form class="panel" id="form" novalidate autocomplete="off">
+      <div class="progress"><strong id="progText">Step 1 of 7</strong><span id="progTitle"></span></div>
+      <div id="progBar" class="vh" role="progressbar" aria-label="Form progress" aria-valuemin="1" aria-valuemax="7" aria-valuenow="1"></div>
+      <nav class="rail" id="rail" aria-label="Steps"></nav>
+      <div id="formAlert" class="alert" role="alert" hidden style="margin-top:16px;margin-bottom:0"></div>
+      <div id="steps"></div>
+      <div class="nav">
+        <button type="button" class="btn ghost" id="backBtn">Back</button>
+        <button type="submit" class="btn" id="nextBtn">Next</button>
+      </div>
+    </form>
+  </div>
+
+  <div id="resultsView" hidden>
+    <div class="res-head">
+      <div>
+        <h2 id="resH" tabindex="-1">Your break-even</h2>
+        <p id="resName"></p>
+      </div>
+      <div class="res-actions">
+        <button type="button" class="btn ghost small" id="editBtn">Edit my numbers</button>
+        <button type="button" class="btn ghost small" id="resetBtn">Start over</button>
+      </div>
+    </div>
+    <p class="vh" id="resLive" role="status" aria-live="polite"></p>
+
+    <div class="tiles" id="tiles"></div>
+    <p class="reading" id="reading"></p>
+
+    <figure class="panel block chart">
+      <h3 id="chartH">Profit at every level of trade</h3>
+      <p class="cap" id="chartCap"></p>
+      <div id="chart"></div>
+      <details>
+        <summary>Show this chart as a table</summary>
+        <div class="tablewrap" id="projTable" tabindex="0" role="region" aria-label="Profit by covers per day"></div>
+      </details>
+    </figure>
+
+    <div class="panel block">
+      <h3>Where your fixed costs go</h3>
+      <p class="cap">What you pay each month before serving anyone.</p>
+      <div class="bars" id="fixedBars"></div>
+    </div>
+
+    <div class="panel block">
+      <h3>What each sale costs you</h3>
+      <p class="cap">Costs that rise with every cover, as a share of sales excluding VAT.</p>
+      <div class="bars var" id="varBars"></div>
+    </div>
+
+    <div class="panel block">
+      <h3>If things change</h3>
+      <p class="cap">One change at a time, everything else held as you entered it.</p>
+      <div class="tablewrap" id="scenTable"></div>
+    </div>
+
+    <div class="copyrow">
+      <button type="button" class="btn" id="copyBtn">Copy summary</button>
+      <span id="copyMsg" role="status" aria-live="polite"></span>
+      <textarea id="copyFallback" hidden readonly aria-label="Summary text"></textarea>
+    </div>
+    <p class="note">These figures are illustrative estimates from the numbers you entered, not financial advice.</p>
+  </div>
+</section>
+</main>
+
+<footer><div class="wrap">Break-Even Builder. Nothing you type here is sent anywhere.</div></footer>
+
+<script src="defaults.js"></script><script src="engine.js"></script>
+<script>
+(function () {
+  'use strict';
+  var $ = function (id) { return document.getElementById(id); };
+  var PRESETS = window.BEP_PRESETS, ENGINE = window.BEP;
+  if (!PRESETS || !ENGINE || typeof ENGINE.compute !== 'function') {
+    $('fatal').hidden = false; $('formView').hidden = true; return;
+  }
+
+  /* ---------- field catalogue ---------- */
+  // unit: pct | cur | curMonth | curYear | curSqft | sqft | days | covers | text
+  function F(key, label, unit, o) { o = o || {}; o.key = key; o.label = label; o.unit = unit; return o; }
+  var ADMIN = [
+    F('tradeLicence', 'Trade licence', 'curMonth'),
+    F('foodSafety', 'Food safety and hygiene', 'curMonth'),
+    F('liquorLicence', 'Alcohol licence', 'curMonth', { opt: 1 }),
+    F('insurance', 'Insurance', 'curMonth'),
+    F('accounting', 'Accounting and bookkeeping', 'curMonth'),
+    F('legal', 'Legal', 'curMonth', { opt: 1 }),
+    F('banking', 'Bank charges', 'curMonth'),
+    F('pos', 'Till system and software', 'curMonth'),
+    F('internet', 'Internet and phone', 'curMonth'),
+    F('music', 'Music licence', 'curMonth', { opt: 1 }),
+    F('security', 'Security', 'curMonth', { opt: 1 }),
+    F('pestControl', 'Pest control', 'curMonth'),
+    F('waste', 'Waste collection', 'curMonth'),
+    F('amc', 'Equipment service contracts', 'curMonth', { opt: 1 }),
+    F('depreciation', 'Depreciation', 'curMonth', { opt: 1 }),
+    F('staffAccommodation', 'Staff accommodation', 'curMonth', { opt: 1 }),
+    F('otherBuffer', 'Contingency buffer', 'curMonth', { opt: 1 }),
+    F('otherFixed', 'Any other fixed cost', 'curMonth', { opt: 1 })
+  ];
+  var STEPS = [
+    { title: 'Your concept', intro: 'The basics: how often you open, how busy you can get and what a guest spends.',
+      fields: [
+        F('name', 'Restaurant name', 'text', { opt: 1, wide: 1 }),
+        F('daysOpen', 'Days open per month', 'days', { req: 1, max: 31 }),
+        F('maxDailyCovers', 'Most covers you can serve in a day', 'covers', { req: 1 }),
+        F('grossSpend', 'Average spend per guest, including VAT', 'cur', { req: 1 }),
+        F('vatRate', 'VAT rate', 'pct')
+      ] },
+    { title: 'How you sell', intro: 'Split your sales across the four channels. The four shares must add up to 100%.',
+      mix: true,
+      fields: [
+        F('mixDineIn', 'Dine-in', 'pct'),
+        F('mixAggregator', 'Delivery apps', 'pct'),
+        F('mixDirect', 'Your own delivery orders', 'pct'),
+        F('mixTakeaway', 'Takeaway and collection', 'pct')
+      ] },
+    { title: 'Food & delivery costs', intro: 'What each sale costs you in ingredients, commission and payment fees.',
+      fields: [
+        F('foodCostPct', 'Food cost, share of sales excluding VAT', 'pct'),
+        F('aggCommissionPct', 'Delivery app commission', 'pct'),
+        F('cardFeePct', 'Card processing fee', 'pct'),
+        F('cashSharePct', 'Share of takings paid in cash', 'pct'),
+        F('discountPct', 'Average discount off menu price', 'pct', { opt: 1 })
+      ] },
+    { title: 'Fees & other variable costs', intro: 'Smaller costs that move with sales, plus tax on profit.',
+      fields: [
+        F('localFeeOn', 'A local authority fee is charged on my sales', 'toggle', { child: F('localFeePct', 'Local fee rate', 'pct') }),
+        F('corpTaxPct', 'Tax rate on profit', 'pct'),
+        F('corpTaxThreshold', 'Profit you can make before that tax applies', 'curYear'),
+        F('packagingPct', 'Packaging', 'pct'),
+        F('smallwaresPct', 'Smallwares and crockery', 'pct'),
+        F('maintenancePct', 'Repairs and maintenance', 'pct'),
+        F('amenitiesPct', 'Guest amenities', 'pct', { opt: 1 }),
+        F('mgmtFeePct', 'Management or franchise fee', 'pct', { opt: 1 })
+      ] },
+    { title: 'Your site & rent', intro: 'Rent and landlord charges are quoted per square foot per year, the way most leases state them.',
+      fields: [
+        F('areaIndoor', 'Indoor area', 'sqft'),
+        F('areaOutdoor', 'Outdoor area', 'sqft', { opt: 1 }),
+        F('rentIndoor', 'Indoor rent', 'curSqft'),
+        F('rentOutdoor', 'Outdoor rent', 'curSqft', { opt: 1 }),
+        F('serviceCharge', 'Service charge', 'curSqft'),
+        F('chilledWater', 'Chilled water or district cooling', 'curSqft', { opt: 1 }),
+        F('marketingContribPct', 'Landlord marketing levy, share of base rent', 'pct', { opt: 1 }),
+        F('torOn', 'My lease has turnover rent (I pay the higher of base rent or a share of sales)', 'toggle', { wide: 1, child: F('torPct', 'Turnover rent rate', 'pct') })
+      ] },
+    { title: 'Core monthly costs', intro: 'The big bills that arrive whether you serve ten covers or two hundred.',
+      fields: [
+        F('payroll', 'Payroll', 'curMonth'),
+        F('payrollExtras', 'Payroll extras: pension, tax, benefits', 'curMonth', { opt: 1 }),
+        F('utilities', 'Utilities', 'curMonth'),
+        F('marketing', 'Marketing', 'curMonth'),
+        F('retainer', 'Retainers and consultants', 'curMonth', { opt: 1 })
+      ] },
+    { title: 'Admin & compliance', intro: 'Enter monthly amounts. For a bill you pay once a year, divide it by twelve. Leave blank anything you do not pay.',
+      fields: ADMIN,
+      advanced: [
+        F('stepUp50Pct', 'Extra fixed cost once you pass half of your ceiling', 'pct', { opt: 1, max: 1000 }),
+        F('stepUp75Pct', 'Further extra fixed cost once you pass three quarters', 'pct', { opt: 1, max: 1000 })
+      ] }
+  ];
+  var ALL = [];
+  STEPS.forEach(function (s, si) {
+    s.fields.concat(s.advanced || []).forEach(function (f) {
+      f.step = si; ALL.push(f);
+      if (f.child) { f.child.step = si; f.child.parent = f.key; ALL.push(f.child); }
+    });
+  });
+  var BYKEY = {}; ALL.forEach(function (f) { BYKEY[f.key] = f; });
+  var MIX = ['mixDineIn', 'mixAggregator', 'mixDirect', 'mixTakeaway'];
+
+  /* ---------- state ---------- */
+  var STORE = 'breakEvenBuilder.v1';
+  var regionKeys = Object.keys(PRESETS);
+  var state = { region: regionKeys[0], step: 0, reached: 0, toggleTouched: {} };
+  var lastResult = null, lastInputs = null;
+
+  function preset() { return PRESETS[state.region]; }
+  function sym() { return String(preset().symbol || preset().currency || '').trim(); }
+  function unitText(u) {
+    var s = sym();
+    return { pct: '%', cur: s, curMonth: s + ' /month', curYear: s + ' /year', curSqft: s + ' per sq ft/yr',
+      sqft: 'sq ft', days: 'days', covers: 'covers', text: '' }[u] || '';
+  }
+
+  /* ---------- formatting ---------- */
+  function nf(opts) {
+    try { return new Intl.NumberFormat(preset().locale || 'en-GB', opts); }
+    catch (e) { return new Intl.NumberFormat('en-GB', opts); }
+  }
+  function money(v) {
+    var o = { style: 'currency', currency: preset().currency, maximumFractionDigits: 0, minimumFractionDigits: 0 };
+    try { return nf(o).format(Math.round(v)); } catch (e) { return sym() + ' ' + Math.round(v); }
+  }
+  function moneyCompact(v) {
+    try { return nf({ style: 'currency', currency: preset().currency, notation: 'compact', maximumFractionDigits: 1 }).format(v); }
+    catch (e) { return money(v); }
+  }
+  function int(v) { return nf({ maximumFractionDigits: 0 }).format(v); }
+  function dec(v, d) { return nf({ maximumFractionDigits: d == null ? 1 : d }).format(v); }
+  function pct(v, d) { return dec(v, d) + '%'; }
+  function ceilCovers(v) { return Math.ceil(v - 1e-9); }
+  function plain(v) { return String(Math.round(v * 10000) / 10000); }
+  function esc(s) { return String(s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+
+  /* ---------- parsing ---------- */
+  function parseNum(raw) {
+    var s = String(raw == null ? '' : raw).replace(/[\s%£]/g, '').replace(/^AED/i, '');
+    if (s === '') return 0;
+    if (/^\d{1,3}(,\d{3})+(\.\d+)?$/.test(s)) s = s.replace(/,/g, '');
+    else if (/^\d+,\d+$/.test(s)) s = s.replace(',', '.');
+    if (!/^-?(\d+\.?\d*|\.\d+)$/.test(s)) return NaN;
+    return parseFloat(s);
+  }
+  function el(key) { return $('f-' + key); }
+  function rawVal(key) { return el(key).value.trim(); }
+
+  /* ---------- build form ---------- */
+  function fieldHTML(f) {
+    if (f.unit === 'toggle') {
+      return '<div class="field pair' + (f.wide ? ' wide' : '') + '">' +
+        '<label class="switch" for="f-' + f.key + '"><input type="checkbox" role="switch" id="f-' + f.key + '" data-key="' + f.key + '"><span>' + esc(f.label) + '</span></label>' +
+        '<p class="hint" id="h-' + f.key + '" hidden></p>' +
+        fieldHTML(f.child) + '</div>';
+    }
+    var isText = f.unit === 'text';
+    return '<div class="field' + (f.wide ? ' wide' : '') + '" id="w-' + f.key + '">' +
+      '<label for="f-' + f.key + '">' + esc(f.label) + (f.opt ? '<span class="opt">optional</span>' : '') + '</label>' +
+      '<div class="inp"><input id="f-' + f.key + '" data-key="' + f.key + '" type="text"' +
+      (isText ? ' maxlength="60"' : ' inputmode="decimal"') +
+      ' aria-describedby="h-' + f.key + ' e-' + f.key + '"' + (f.req ? ' aria-required="true"' : '') + '>' +
+      (isText ? '' : '<span class="unit" id="u-' + f.key + '" aria-hidden="true"></span>') + '</div>' +
+      '<p class="hint" id="h-' + f.key + '" hidden></p>' +
+      '<p class="err" id="e-' + f.key + '" hidden></p></div>';
+  }
+  function build() {
+    $('regionSeg').innerHTML = regionKeys.map(function (k) {
+      var p = PRESETS[k], s = String(p.symbol || p.currency).trim();
+      var name = k.length <= 3 ? k.toUpperCase() : (p.label || k);
+      return '<label><input type="radio" name="region" value="' + esc(k) + '"><span>' + esc(name) + ' (' + esc(s) + ')</span></label>';
+    }).join('');
+    $('rail').innerHTML = STEPS.map(function (s, i) {
+      return '<button type="button" data-step="' + i + '" aria-label="Step ' + (i + 1) + ': ' + esc(s.title) + '">' + ('0' + (i + 1)) + '</button>';
+    }).join('');
+    $('steps').innerHTML = STEPS.map(function (s, i) {
+      var two = s.fields.length > 5 ? ' two' : '';
+      return '<section class="step" data-step="' + i + '" hidden aria-labelledby="sh-' + i + '">' +
+        '<div class="step-head"><span class="n" aria-hidden="true">' + ('0' + (i + 1)) + '</span><h2 id="sh-' + i + '" tabindex="-1">' + esc(s.title) + '</h2></div>' +
+        '<p class="step-intro">' + esc(s.intro) + '</p>' +
+        '<div class="fields' + two + '">' + s.fields.map(fieldHTML).join('') + '</div>' +
+        (s.mix ? '<div class="mix-total" id="mixTotal" role="status" aria-live="polite"><b id="mixNum">Total: 0%</b><span id="mixMsg"></span></div>' : '') +
+        (s.advanced ? '<details class="adv" id="advanced"><summary>Advanced: costs that step up when you get busy</summary>' +
+          '<p class="hint">Extra staff or shifts often kick in at higher volumes. Enter each as a percentage of your monthly fixed costs.</p>' +
+          '<div class="fields two">' + s.advanced.map(fieldHTML).join('') + '</div></details>' : '') +
+        '</section>';
+    }).join('');
+  }
+
+  /* ---------- region / placeholders ---------- */
+  function applyRegion() {
+    var p = preset(), inp = p.inputs || {}, hints = p.hints || {};
+    Array.prototype.forEach.call(document.querySelectorAll('input[name=region]'), function (r) { r.checked = r.value === state.region; });
+    ALL.forEach(function (f) {
+      var node = el(f.key), h = $('h-' + f.key);
+      if (f.unit === 'toggle') {
+        if (!state.toggleTouched[f.key]) node.checked = !!inp[f.key];
+      } else {
+        var ex = inp[f.key];
+        node.placeholder = (ex == null || ex === '') ? '' : 'e.g. ' + (typeof ex === 'number' ? plain(ex) : ex);
+        var u = $('u-' + f.key); if (u) u.textContent = unitText(f.unit);
+      }
+      if (h) { var t = hints[f.key]; h.textContent = t || ''; h.hidden = !t; }
+    });
+    $('regionNote').textContent = 'Grey figures in each box are example numbers' + (p.label ? ' (' + p.label + ')' : '') + '. Type over them with your own.';
+    syncToggles(); updateMix();
+  }
+  function syncToggles() {
+    ALL.forEach(function (f) {
+      if (!f.parent) return;
+      var on = el(f.parent).checked;
+      el(f.key).disabled = !on;
+      $('w-' + f.key).classList.toggle('off', !on);
+      if (!on) setErr(f.key, '');
+    });
+  }
+  function fillExample() {
+    var inp = preset().inputs || {};
+    ALL.forEach(function (f) {
+      var node = el(f.key), v = inp[f.key];
+      if (f.unit === 'toggle') { node.checked = !!v; state.toggleTouched[f.key] = true; }
+      else if (f.unit === 'text') { if (!node.value.trim() && v != null) node.value = v; }
+      else node.value = (v == null) ? '' : plain(Number(v) || 0);
+      if (f.unit !== 'toggle') setErr(f.key, '');
+    });
+    state.reached = STEPS.length - 1;
+    syncToggles(); updateMix(); renderStep(false); save();
+    $('fillBtn').textContent = 'Example numbers filled in';
+    setTimeout(function () { $('fillBtn').textContent = 'Fill with example numbers'; }, 2500);
+  }
+
+  /* ---------- validation ---------- */
+  function setErr(key, msg) {
+    var e = $('e-' + key), w = $('w-' + key); if (!e) return;
+    e.textContent = msg || ''; e.hidden = !msg;
+    w.classList.toggle('bad', !!msg);
+    if (msg) el(key).setAttribute('aria-invalid', 'true'); else el(key).removeAttribute('aria-invalid');
+  }
+  function checkField(f) {
+    if (f.unit === 'toggle' || f.unit === 'text') return true;
+    if (el(f.key).disabled) { setErr(f.key, ''); return true; }
+    var raw = rawVal(f.key), v = parseNum(raw), msg = '';
+    if (isNaN(v)) msg = 'Enter a number, for example ' + (el(f.key).placeholder.replace('e.g. ', '') || '10') + '.';
+    else if (v < 0) msg = 'This cannot be negative.';
+    else if (f.req && !(v > 0)) msg = raw === '' ? 'Enter this to continue.' : 'This must be more than zero.';
+    else if (f.max && v > f.max) msg = 'This cannot be more than ' + f.max + '.';
+    else if (f.unit === 'pct' && !f.max && v > 100) msg = 'A percentage cannot be more than 100.';
+    setErr(f.key, msg);
+    return !msg;
+  }
+  function mixSum() { return MIX.reduce(function (a, k) { var v = parseNum(rawVal(k)); return a + (isNaN(v) ? 0 : v); }, 0); }
+  function updateMix() {
+    var s = Math.round(mixSum() * 100) / 100, ok = Math.abs(s - 100) < 0.01;
+    $('mixNum').textContent = 'Total: ' + plain(s) + '%';
+    $('mixTotal').classList.toggle('bad', !ok);
+    $('mixMsg').textContent = ok ? 'Adds up.' : (s < 100 ? plain(Math.round((100 - s) * 100) / 100) + '% still to assign' : 'Over by ' + plain(Math.round((s - 100) * 100) / 100) + '%. Reduce a share.');
+    return ok;
+  }
+  // returns first invalid key in the step, or null
+  function validateStep(i) {
+    var first = null;
+    ALL.forEach(function (f) { if (f.step === i && !checkField(f) && !first) first = f.key; });
+    if (STEPS[i].mix && !first && !updateMix()) first = MIX[0];
+    return first;
+  }
+
+  /* ---------- step navigation ---------- */
+  function renderStep(focus) {
+    var i = state.step;
+    Array.prototype.forEach.call(document.querySelectorAll('.step'), function (s) { s.hidden = Number(s.dataset.step) !== i; });
+    $('progText').textContent = 'Step ' + (i + 1) + ' of ' + STEPS.length;
+    $('progTitle').textContent = STEPS[i].title;
+    var pb = $('progBar'); pb.setAttribute('aria-valuenow', i + 1); pb.setAttribute('aria-valuetext', 'Step ' + (i + 1) + ' of ' + STEPS.length + ': ' + STEPS[i].title);
+    Array.prototype.forEach.call($('rail').children, function (b, bi) {
+      b.classList.toggle('done', bi < i);
+      if (bi === i) b.setAttribute('aria-current', 'step'); else b.removeAttribute('aria-current');
+      b.disabled = bi > state.reached;
+    });
+    $('backBtn').hidden = i === 0;
+    $('nextBtn').textContent = i === STEPS.length - 1 ? 'Show my break-even' : 'Next';
+    if (focus) {
+      var h = $('sh-' + i); h.focus({ preventScroll: true });
+      scrollTo($('form'));
+    }
+  }
+  function reduced() { return window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches; }
+  function scrollTo(node) {
+    var top = node.getBoundingClientRect().top;
+    if (top < 0 || top > window.innerHeight * 0.5) node.scrollIntoView({ behavior: reduced() ? 'auto' : 'smooth', block: 'start' });
+  }
+  function goStep(i, focus) {
+    state.step = Math.max(0, Math.min(STEPS.length - 1, i));
+    if (state.step > state.reached) state.reached = state.step;
+    renderStep(focus !== false); save();
+  }
+  function focusField(key) {
+    var f = BYKEY[key];
+    if (f && $('advanced') && $('advanced').contains(el(key))) $('advanced').open = true;
+    el(key).focus();
+  }
+  function next() {
+    $('formAlert').hidden = true;
+    var bad = validateStep(state.step);
+    if (bad) { focusField(bad); return; }
+    if (state.step < STEPS.length - 1) { goStep(state.step + 1); return; }
+    // final: re-check everything, jump to the first step with a problem
+    for (var i = 0; i < STEPS.length; i++) {
+      var b = validateStep(i);
+      if (b) { goStep(i); showFormAlert(['Step ' + (i + 1) + ' needs a fix before the result can be worked out.']); focusField(b); return; }
+    }
+    calculate();
+  }
+
+  /* ---------- compute ---------- */
+  function collect() {
+    var inp = { currency: preset().currency };
+    ALL.forEach(function (f) {
+      var node = el(f.key);
+      if (f.unit === 'toggle') inp[f.key] = node.checked;
+      else if (f.unit === 'text') inp[f.key] = node.value.trim();
+      else { var v = parseNum(node.value); inp[f.key] = isNaN(v) ? 0 : v; }
+    });
+    return inp;
+  }
+  function stepForError(msg) {
+    var m = String(msg).toLowerCase();
+    var rules = [[/sales mix|mix must/, 1], [/variable cost|food|commission|card fee|cash|discount/, 2], [/spend|days|cover|vat|ceiling/, 0],
+      [/tax|fee|packag|smallware|mainten|amenit/, 3], [/rent|area|sq|service charge|turnover/, 4], [/payroll|utilit|marketing|retainer/, 5]];
+    for (var i = 0; i < rules.length; i++) if (rules[i][0].test(m)) return rules[i][1];
+    return 0;
+  }
+  function showFormAlert(list) {
+    var a = $('formAlert');
+    a.innerHTML = '<b>These numbers need another look</b><ul>' + list.map(function (e) { return '<li>' + esc(e) + '</li>'; }).join('') + '</ul>';
+    a.hidden = false;
+  }
+  function calculate() {
+    var inputs = collect(), r;
+    try { r = ENGINE.compute(inputs); } catch (e) { r = { ok: false, errors: ['The calculation could not be completed. Check your numbers and try again.'] }; }
+    if (!r || !r.ok) {
+      var errs = (r && r.errors && r.errors.length) ? r.errors : ['The calculation could not be completed. Check your numbers and try again.'];
+      goStep(stepForError(errs[0]));
+      showFormAlert(errs);
+      $('formAlert').scrollIntoView({ block: 'center' });
+      return;
+    }
+    lastResult = r; lastInputs = inputs;
+    $('formView').hidden = true; $('resultsView').hidden = false;
+    renderResults();
+    $('resH').focus({ preventScroll: true });
+    $('tool').scrollIntoView({ behavior: reduced() ? 'auto' : 'smooth', block: 'start' });
+  }
+
+  /* ---------- results ---------- */
+  function profitWord(v) { return v >= 0 ? 'a profit of ' + money(v) : 'a loss of ' + money(-v); }
+  function reading(r, inp) {
+    var be = r.breakEven || {}, max = inp.maxDailyCovers, proj = r.projection || [], top = proj[proj.length - 1];
+    var atFull = top ? ' A full house every day (' + int(max) + ' covers) would mean ' + profitWord(top.profitPreTax) + ' a month before tax' +
+      (top.tax > 0 ? ', or ' + money(top.profitAfterTax) + ' after tax.' : '.') : '';
+    if (!be.reachable) {
+      return 'On these numbers the restaurant never breaks even, however busy it gets. ' +
+        (r.contributionMarginPct <= 0
+          ? 'Each cover costs more to serve than it brings in, so more guests only deepen the loss. Look first at food cost, delivery commission and discounts.'
+          : 'Each sale leaves ' + pct(r.contributionMarginPct) + ' after its own costs, but that never catches up with ' + money(r.fixedMonthly) + ' of monthly fixed costs plus the extras that grow with trade. Rent, payroll or price has to change.') + atFull;
+    }
+    var d = ceilCovers(be.coversPerDay);
+    if (!be.withinCeiling) {
+      var over = d - max;
+      return 'You would need ' + int(d) + ' covers a day to break even, which is ' + int(Math.max(1, Math.ceil(over))) + ' more than the ' + int(max) +
+        ' you said you can serve. As things stand, even a full house loses money.' + atFull +
+        ' To close the gap you need a higher spend per guest, lower fixed costs or more capacity.';
+    }
+    var share = d / max * 100, mos = r.marginOfSafetyPct;
+    var s = 'You break even at ' + int(d) + ' covers a day, about ' + pct(share, 0) + ' of your ' + int(max) + '-cover ceiling. ';
+    if (mos != null && isFinite(mos)) {
+      s += mos >= 35 ? 'That leaves a comfortable cushion: trade could fall ' + pct(mos, 0) + ' below a full house before you start losing money.'
+        : mos >= 15 ? 'That leaves a moderate cushion: trade can fall ' + pct(mos, 0) + ' below a full house before you start losing money.'
+        : 'That is very tight: you need to run within ' + pct(Math.max(mos, 0), 0) + ' of a full house every single day just to cover costs.';
+    }
+    return s + atFull;
+  }
+
+  function renderTiles(r) {
+    var be = r.breakEven || {}, h = '';
+    if (be.reachable) {
+      h += '<div class="tile docket"><div class="k">Covers you need every day to break even</div>' +
+        '<div class="v">' + int(ceilCovers(be.coversPerDay)) + '<small>a day</small></div>' +
+        '<div class="s">' + int(Math.ceil(be.coversPerMonth - 1e-9)) + ' covers a month</div></div>';
+    } else {
+      h += '<div class="tile docket none"><div class="k">Covers you need every day to break even</div>' +
+        '<div class="v">Not reachable</div><div class="s">No level of trade covers these costs</div></div>';
+    }
+    h += '<div class="tile"><div class="k">Break-even sales per month, excl. VAT</div><div class="v">' + (be.reachable ? money(be.netRevenue) : 'n/a') + '</div></div>';
+    h += '<div class="tile"><div class="k">Contribution margin</div><div class="v">' + pct(r.contributionMarginPct) + '</div><div class="s">kept from each sale after its own costs</div></div>';
+    h += '<div class="tile last"><div class="k">Monthly fixed costs</div><div class="v">' + money(r.fixedMonthly) + '</div></div>';
+    $('tiles').innerHTML = h;
+  }
+
+  function niceTicks(lo, hi, n) {
+    var span = hi - lo || 1, raw = span / n, mag = Math.pow(10, Math.floor(Math.log10(raw))), f = raw / mag;
+    var step = (f <= 1 ? 1 : f <= 2 ? 2 : f <= 2.5 ? 2.5 : f <= 5 ? 5 : 10) * mag, t = [];
+    for (var v = Math.floor(lo / step) * step; v <= hi + step * 0.5; v += step) t.push(Math.round(v / step) * step);
+    return t;
+  }
+  function drawChart() {
+    var r = lastResult; if (!r) return;
+    var box = $('chart'), proj = r.projection || [];
+    if (proj.length < 2) { box.innerHTML = ''; return; }
+    var W = Math.max(260, Math.round(box.clientWidth || 328)), H = W < 500 ? 250 : 320;
+    var m = { l: 50, r: 12, t: 26, b: 42 };
+    var xs = proj.map(function (p) { return p.dailyCovers; }), ys = proj.map(function (p) { return p.profitPreTax; });
+    var xMax = xs[xs.length - 1] || 1;
+    var ticks = niceTicks(Math.min(0, Math.min.apply(null, ys)), Math.max(0, Math.max.apply(null, ys)), W < 500 ? 4 : 5);
+    var yLo = ticks[0], yHi = ticks[ticks.length - 1]; if (yHi === yLo) yHi = yLo + 1;
+    var X = function (v) { return m.l + (v / xMax) * (W - m.l - m.r); };
+    var Y = function (v) { return m.t + (1 - (v - yLo) / (yHi - yLo)) * (H - m.t - m.b); };
+    var y0 = Y(0), o = [], f1 = function (v) { return v.toFixed(1); };
+    o.push('<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-labelledby="chartH chartCap">');
+    ticks.forEach(function (t) {
+      if (t !== 0) o.push('<line class="grid" x1="' + m.l + '" x2="' + (W - m.r) + '" y1="' + f1(Y(t)) + '" y2="' + f1(Y(t)) + '"/>');
+      o.push('<text x="' + (m.l - 6) + '" y="' + f1(Y(t) + 4) + '" text-anchor="end">' + esc(moneyCompact(t)) + '</text>');
+    });
+    var pts = proj.map(function (p) { return f1(X(p.dailyCovers)) + ' ' + f1(Y(p.profitPreTax)); });
+    var area = 'M' + f1(X(0)) + ' ' + f1(y0) + ' L' + pts.join(' L') + ' L' + f1(X(xMax)) + ' ' + f1(y0) + ' Z';
+    o.push('<defs><clipPath id="cpUp"><rect x="0" y="0" width="' + W + '" height="' + f1(y0) + '"/></clipPath>' +
+      '<clipPath id="cpDown"><rect x="0" y="' + f1(y0) + '" width="' + W + '" height="' + f1(H - y0) + '"/></clipPath></defs>');
+    o.push('<path class="a-profit" clip-path="url(#cpUp)" d="' + area + '"/><path class="a-loss" clip-path="url(#cpDown)" d="' + area + '"/>');
+    o.push('<line class="zero" x1="' + m.l + '" x2="' + (W - m.r) + '" y1="' + f1(y0) + '" y2="' + f1(y0) + '"/>');
+    [0, 0.25, 0.5, 0.75, 1].forEach(function (q, i) {
+      var v = xMax * q;
+      o.push('<text x="' + f1(X(v)) + '" y="' + (H - m.b + 16) + '" text-anchor="' + (i === 0 ? 'start' : i === 4 ? 'end' : 'middle') + '">' + int(v) + '</text>');
+    });
+    o.push('<text x="' + f1((m.l + W - m.r) / 2) + '" y="' + (H - 6) + '" text-anchor="middle">Covers per day</text>');
+    var minY = Math.min.apply(null, ys), maxY = Math.max.apply(null, ys);
+    if (minY < 0 && y0 < H - m.b - 18) o.push('<text class="t-loss halo" x="' + (m.l + 8) + '" y="' + f1(y0 + 16) + '">Loss</text>');
+    if (maxY > 0 && y0 > m.t + 18) o.push('<text class="t-profit halo" x="' + (W - m.r - 6) + '" y="' + f1(y0 - 8) + '" text-anchor="end">Profit</text>');
+    o.push('<path class="pl" d="M' + pts.join(' L') + '"/>');
+    var be = r.breakEven || {};
+    if (be.reachable && be.coversPerDay <= xMax && be.coversPerDay >= 0) {
+      var bx = X(be.coversPerDay), label = 'Break-even: ' + int(ceilCovers(be.coversPerDay)) + ' a day';
+      var anchor = bx > W * 0.6 ? 'end' : bx < W * 0.3 ? 'start' : 'middle';
+      o.push('<line class="be-line" x1="' + f1(bx) + '" x2="' + f1(bx) + '" y1="' + (m.t - 6) + '" y2="' + (H - m.b) + '"/>');
+      o.push('<circle class="be-dot" cx="' + f1(bx) + '" cy="' + f1(y0) + '" r="6"/>');
+      o.push('<text class="be-text halo" x="' + f1(anchor === 'end' ? bx + 4 : anchor === 'start' ? bx - 4 : bx) + '" y="' + (m.t - 11) + '" text-anchor="' + anchor + '">' + esc(label) + '</text>');
+    }
+    o.push('</svg>');
+    box.innerHTML = o.join('');
+  }
+  function renderChartText(r, inp) {
+    var be = r.breakEven || {};
+    $('chartCap').textContent = 'Monthly profit before tax, from an empty room to your ceiling of ' + int(inp.maxDailyCovers) + ' covers a day. ' +
+      (!be.reachable ? 'The line never reaches zero.'
+        : be.withinCeiling ? 'The line crosses zero at ' + int(ceilCovers(be.coversPerDay)) + ' covers a day.'
+        : 'Break-even (' + int(ceilCovers(be.coversPerDay)) + ' a day) sits beyond the right-hand edge.');
+    var rows = (r.projection || []).map(function (p) {
+      return '<tr><td>' + dec(p.dailyCovers, 1) + '</td><td>' + money(p.netRevenue) + '</td><td>' + money(p.variableCosts + p.fixedCosts) + '</td><td>' +
+        money(p.profitPreTax) + '</td><td>' + money(p.profitAfterTax) + '</td></tr>';
+    }).join('');
+    $('projTable').innerHTML = '<table><caption class="vh">Monthly sales, costs and profit by covers per day</caption><thead><tr><th scope="col">Covers per day</th><th scope="col">Sales excl. VAT</th><th scope="col">Total costs</th><th scope="col">Profit before tax</th><th scope="col">Profit after tax</th></tr></thead><tbody>' + rows + '</tbody></table>';
+  }
+  function renderBars(r) {
+    var fx = (r.fixedBreakdown || []).filter(function (x) { return x.monthly > 0; }).sort(function (a, b) { return b.monthly - a.monthly; });
+    var fTot = fx.reduce(function (a, x) { return a + x.monthly; }, 0) || 1, fMax = fx.length ? fx[0].monthly : 1;
+    $('fixedBars').innerHTML = (fx.length ? fx.map(function (x) {
+      return '<div><div class="top"><span>' + esc(x.label) + '</span><b>' + money(x.monthly) + '<i>' + pct(x.monthly / fTot * 100, 0) + '</i></b></div>' +
+        '<div class="track" aria-hidden="true"><div class="fill" style="width:' + (x.monthly / fMax * 100).toFixed(1) + '%"></div></div></div>';
+    }).join('') : '<p class="hint">No fixed costs entered.</p>') +
+      '<div class="top sum"><span>Total each month</span><b>' + money(r.fixedMonthly) + '</b></div>';
+    var vr = (r.variableBreakdown || []).filter(function (x) { return x.pctOfNet > 0; }).sort(function (a, b) { return b.pctOfNet - a.pctOfNet; });
+    var vTot = vr.reduce(function (a, x) { return a + x.pctOfNet; }, 0), vMax = vr.length ? vr[0].pctOfNet : 1;
+    $('varBars').innerHTML = (vr.length ? vr.map(function (x) {
+      return '<div><div class="top"><span>' + esc(x.label) + '</span><b>' + pct(x.pctOfNet) + '</b></div>' +
+        '<div class="track" aria-hidden="true"><div class="fill" style="width:' + (x.pctOfNet / vMax * 100).toFixed(1) + '%"></div></div></div>';
+    }).join('') : '<p class="hint">No variable costs entered.</p>') +
+      '<div class="top sum"><span>Total taken from each sale</span><b>' + pct(vTot) + '</b></div>' +
+      '<div class="top"><span>Left to pay fixed costs</span><b>' + pct(r.contributionMarginPct) + '</b></div>';
+  }
+  function scenarioRows(r) {
+    var be = r.breakEven || {}, base = be.reachable ? ceilCovers(be.coversPerDay) : null;
+    return (r.scenarios || []).map(function (s) {
+      var ok = s.reachable && s.breakEvenCoversPerDay != null, n = ok ? ceilCovers(s.breakEvenCoversPerDay) : null;
+      var d = (ok && base != null) ? n - base : null;
+      return { label: s.label, n: n, d: d,
+        nText: ok ? int(n) : 'Not reachable',
+        dText: d == null ? (ok ? 'Now reachable' : 'n/a') : d === 0 ? 'No change' : (d > 0 ? '+' + int(d) : '−' + int(-d)) + ' a day' };
+    });
+  }
+  function renderScenarios(r) {
+    var rows = scenarioRows(r);
+    $('scenTable').innerHTML = '<table class="scen"><caption class="vh">How break-even changes under each scenario</caption><thead><tr><th scope="col">What changes</th><th scope="col">Break-even covers a day</th><th scope="col">Change</th></tr></thead><tbody>' +
+      rows.map(function (x) {
+        return '<tr><td>' + esc(x.label) + '</td><td class="n">' + esc(x.nText) + '</td><td class="' + (x.d > 0 ? 'up' : x.d < 0 ? 'down' : '') + '">' + esc(x.dText) + '</td></tr>';
+      }).join('') + '</tbody></table>';
+  }
+  function summaryText() {
+    var r = lastResult, inp = lastInputs, be = r.breakEven || {}, L = [];
+    L.push('Break-Even Builder summary' + (inp.name ? ': ' + inp.name : ''));
+    L.push('');
+    L.push(be.reachable
+      ? 'Break-even: ' + int(ceilCovers(be.coversPerDay)) + ' covers a day (' + int(Math.ceil(be.coversPerMonth - 1e-9)) + ' a month)'
+      : 'Break-even: not reachable on these numbers');
+    if (be.reachable) L.push('Break-even sales: ' + money(be.netRevenue) + ' a month excl. VAT');
+    L.push('Contribution margin: ' + pct(r.contributionMarginPct));
+    L.push('Monthly fixed costs: ' + money(r.fixedMonthly));
+    L.push('Ceiling: ' + int(inp.maxDailyCovers) + ' covers a day' + (be.reachable && r.marginOfSafetyPct != null ? ', margin of safety ' + pct(r.marginOfSafetyPct, 0) : ''));
+    L.push('');
+    L.push(reading(r, inp));
+    var sc = scenarioRows(r);
+    if (sc.length) { L.push(''); L.push('If things change:'); sc.forEach(function (x) { L.push('- ' + x.label + ': ' + x.nText + (x.n != null ? ' a day' : '') + (x.d ? ' (' + x.dText + ')' : '')); }); }
+    L.push(''); L.push('Illustrative estimates, not financial advice.');
+    return L.join('\n');
+  }
+  function renderResults() {
+    var r = lastResult, inp = lastInputs, be = r.breakEven || {};
+    $('resName').textContent = inp.name ? inp.name : '';
+    $('resName').hidden = !inp.name;
+    renderTiles(r);
+    $('reading').textContent = reading(r, inp);
+    renderChartText(r, inp); drawChart(); renderBars(r); renderScenarios(r);
+    $('copyMsg').textContent = ''; $('copyFallback').hidden = true;
+    $('copyBtn').textContent = 'Copy summary'; $('copyBtn').classList.remove('ok');
+    $('resLive').textContent = be.reachable
+      ? 'Results ready. Break-even is ' + int(ceilCovers(be.coversPerDay)) + ' covers a day.'
+      : 'Results ready. Break-even is not reachable on these numbers.';
+  }
+
+  /* ---------- copy ---------- */
+  function copied(ok, text) {
+    var b = $('copyBtn');
+    if (ok) {
+      b.textContent = 'Copied'; b.classList.add('ok'); $('copyMsg').textContent = 'Summary copied to your clipboard.';
+      setTimeout(function () { b.textContent = 'Copy summary'; b.classList.remove('ok'); $('copyMsg').textContent = ''; }, 2600);
+    } else {
+      var t = $('copyFallback'); t.value = text; t.hidden = false; t.focus(); t.select();
+      $('copyMsg').textContent = 'Copying is blocked here. The summary is below: select it and copy by hand.';
+    }
+  }
+  function copySummary() {
+    var text = summaryText();
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(function () { copied(true); }, function () { copied(false, text); });
+      } else { copied(false, text); }
+    } catch (e) { copied(false, text); }
+  }
+
+  /* ---------- persistence ---------- */
+  function save() {
+    try {
+      var vals = {}, tog = {};
+      ALL.forEach(function (f) {
+        if (f.unit === 'toggle') { if (state.toggleTouched[f.key]) tog[f.key] = el(f.key).checked; }
+        else if (el(f.key).value !== '') vals[f.key] = el(f.key).value;
+      });
+      window.localStorage.setItem(STORE, JSON.stringify({ region: state.region, step: state.step, reached: state.reached, vals: vals, tog: tog }));
+    } catch (e) { /* storage unavailable: carry on without it */ }
+  }
+  function load() {
+    try {
+      var d = JSON.parse(window.localStorage.getItem(STORE) || 'null');
+      if (!d || typeof d !== 'object') return;
+      if (PRESETS[d.region]) state.region = d.region;
+      Object.keys(d.vals || {}).forEach(function (k) { if (BYKEY[k] && BYKEY[k].unit !== 'toggle') el(k).value = String(d.vals[k]).slice(0, 60); });
+      Object.keys(d.tog || {}).forEach(function (k) { if (BYKEY[k] && BYKEY[k].unit === 'toggle') { el(k).checked = !!d.tog[k]; state.toggleTouched[k] = true; } });
+      state.reached = Math.max(0, Math.min(STEPS.length - 1, Number(d.reached) || 0));
+      state.step = Math.max(0, Math.min(state.reached, Number(d.step) || 0));
+    } catch (e) { /* ignore */ }
+  }
+  function clearAll() {
+    ALL.forEach(function (f) { if (f.unit !== 'toggle') { el(f.key).value = ''; setErr(f.key, ''); } });
+    state.toggleTouched = {}; state.step = 0; state.reached = 0; lastResult = null; lastInputs = null;
+    try { window.localStorage.removeItem(STORE); } catch (e) { /* ignore */ }
+    $('formAlert').hidden = true;
+    applyRegion();
+  }
+
+  /* ---------- wire up ---------- */
+  build(); load(); applyRegion(); renderStep(false);
+
+  $('form').addEventListener('submit', function (e) { e.preventDefault(); next(); });
+  $('backBtn').addEventListener('click', function () { $('formAlert').hidden = true; goStep(state.step - 1); });
+  $('rail').addEventListener('click', function (e) {
+    var b = e.target.closest('button'); if (!b || b.disabled) return;
+    var to = Number(b.dataset.step);
+    if (to > state.step) { var bad = validateStep(state.step); if (bad) { focusField(bad); return; } }
+    $('formAlert').hidden = true; goStep(to);
+  });
+  $('steps').addEventListener('input', function (e) {
+    var k = e.target.dataset && e.target.dataset.key; if (!k) return;
+    var f = BYKEY[k];
+    if (f.unit === 'toggle') { state.toggleTouched[k] = true; syncToggles(); }
+    else if ($('w-' + k).classList.contains('bad')) checkField(f);
+    if (MIX.indexOf(k) >= 0) updateMix();
+    save();
+  });
+  $('steps').addEventListener('focusout', function (e) {
+    var k = e.target.dataset && e.target.dataset.key; if (!k) return;
+    var f = BYKEY[k];
+    if (f.unit !== 'toggle' && f.unit !== 'text' && (rawVal(k) !== '' || $('w-' + k).classList.contains('bad'))) checkField(f);
+  });
+  $('regionSeg').addEventListener('change', function (e) {
+    if (!PRESETS[e.target.value]) return;
+    state.region = e.target.value; applyRegion(); save();
+  });
+  $('fillBtn').addEventListener('click', fillExample);
+  $('startBtn').addEventListener('click', function (e) {
+    e.preventDefault();
+    $('tool').scrollIntoView({ behavior: reduced() ? 'auto' : 'smooth', block: 'start' });
+    var target = $('resultsView').hidden ? $('sh-' + state.step) : $('resH');
+    target.focus({ preventScroll: true });
+  });
+  $('editBtn').addEventListener('click', function () {
+    $('resultsView').hidden = true; $('formView').hidden = false;
+    state.reached = STEPS.length - 1; goStep(0);
+  });
+  var resetArmed = null;
+  $('resetBtn').addEventListener('click', function () {
+    var b = $('resetBtn');
+    if (!resetArmed) {
+      b.textContent = 'Tap again to clear everything';
+      resetArmed = setTimeout(function () { resetArmed = null; b.textContent = 'Start over'; }, 4000);
+      return;
+    }
+    clearTimeout(resetArmed); resetArmed = null; b.textContent = 'Start over';
+    clearAll();
+    $('resultsView').hidden = true; $('formView').hidden = false;
+    goStep(0);
+  });
+  $('copyBtn').addEventListener('click', copySummary);
+
+  var rz = null;
+  function onResize() { if ($('resultsView').hidden) return; clearTimeout(rz); rz = setTimeout(drawChart, 120); }
+  if (window.ResizeObserver) { new ResizeObserver(onResize).observe($('chart')); } else { window.addEventListener('resize', onResize); }
+})();
+</script>
+</body>
+</html>
