@@ -654,7 +654,7 @@ footer{border-top:1px solid var(--line);padding:18px 0 28px;color:var(--muted);f
     a.innerHTML = '<b>These numbers need another look</b><ul>' + list.map(function (e) { return '<li>' + esc(e) + '</li>'; }).join('') + '</ul>';
     a.hidden = false;
   }
-  function calculate() {
+  function calculate(quiet) {
     var inputs = collect(), r;
     try { r = ENGINE.compute(inputs); } catch (e) { r = { ok: false, errors: ['The calculation could not be completed. Check your numbers and try again.'] }; }
     if (!r || !r.ok) {
@@ -667,11 +667,14 @@ footer{border-top:1px solid var(--line);padding:18px 0 28px;color:var(--muted);f
     lastResult = r; lastInputs = inputs;
     $('formView').hidden = true; $('resultsView').hidden = false;
     renderResults();
+    state.view = 'results'; save();
+    if (quiet) return;
     $('resH').focus({ preventScroll: true });
     $('tool').scrollIntoView({ behavior: reduced() ? 'auto' : 'smooth', block: 'start' });
   }
 
   /* ---------- results ---------- */
+  function cv(n) { return int(n) + (Math.round(n) === 1 ? ' cover' : ' covers'); }
   function profitWord(v) { return v >= 0 ? 'a profit of ' + money(v) : 'a loss of ' + money(-v); }
   function reading(r, inp) {
     var be = r.breakEven || {}, max = inp.maxDailyCovers, proj = r.projection || [], top = proj[proj.length - 1];
@@ -683,15 +686,18 @@ footer{border-top:1px solid var(--line);padding:18px 0 28px;color:var(--muted);f
           ? 'Each cover costs more to serve than it brings in, so more guests only deepen the loss. Look first at food cost, delivery commission and discounts.'
           : 'Each sale leaves ' + pct(r.contributionMarginPct) + ' after its own costs, but that never catches up with ' + money(r.fixedMonthly) + ' of monthly fixed costs plus the extras that grow with trade. Rent, payroll or price has to change.') + atFull;
     }
+    if (!(r.fixedMonthly > 0)) {
+      return 'You have not entered any fixed costs yet, such as rent, payroll or bills. Without them every cover counts as profit, so this break-even figure does not mean much. Use "Edit my numbers" and fill in steps 5 to 7 for a real answer.';
+    }
     var d = ceilCovers(be.coversPerDay);
     if (!be.withinCeiling) {
       var over = d - max;
-      return 'You would need ' + int(d) + ' covers a day to break even, which is ' + int(Math.max(1, Math.ceil(over))) + ' more than the ' + int(max) +
+      return 'You would need ' + cv(d) + ' a day to break even, which is ' + int(Math.max(1, Math.ceil(over))) + ' more than the ' + int(max) +
         ' you said you can serve. As things stand, even a full house loses money.' + atFull +
         ' To close the gap you need a higher spend per guest, lower fixed costs or more capacity.';
     }
     var share = d / max * 100, mos = r.marginOfSafetyPct;
-    var s = 'You break even at ' + int(d) + ' covers a day, about ' + pct(share, 0) + ' of your ' + int(max) + '-cover ceiling. ';
+    var s = 'You break even at ' + cv(d) + ' a day, about ' + pct(share, 0) + ' of your ' + int(max) + '-cover ceiling. ';
     if (mos != null && isFinite(mos)) {
       s += mos >= 35 ? 'That leaves a comfortable cushion: trade could fall ' + pct(mos, 0) + ' below a full house before you start losing money.'
         : mos >= 15 ? 'That leaves a moderate cushion: trade can fall ' + pct(mos, 0) + ' below a full house before you start losing money.'
@@ -705,7 +711,7 @@ footer{border-top:1px solid var(--line);padding:18px 0 28px;color:var(--muted);f
     if (be.reachable) {
       h += '<div class="tile docket"><div class="k">Covers you need every day to break even</div>' +
         '<div class="v">' + int(ceilCovers(be.coversPerDay)) + '<small>a day</small></div>' +
-        '<div class="s">' + int(Math.ceil(be.coversPerMonth - 1e-9)) + ' covers a month</div></div>';
+        '<div class="s">' + cv(Math.ceil(be.coversPerMonth - 1e-9)) + ' a month</div></div>';
     } else {
       h += '<div class="tile docket none"><div class="k">Covers you need every day to break even</div>' +
         '<div class="v">Not reachable</div><div class="s">No level of trade covers these costs</div></div>';
@@ -770,7 +776,7 @@ footer{border-top:1px solid var(--line);padding:18px 0 28px;color:var(--muted);f
     var be = r.breakEven || {};
     $('chartCap').textContent = 'Monthly profit before tax, from an empty room to your ceiling of ' + int(inp.maxDailyCovers) + ' covers a day. ' +
       (!be.reachable ? 'The line never reaches zero.'
-        : be.withinCeiling ? 'The line crosses zero at ' + int(ceilCovers(be.coversPerDay)) + ' covers a day.'
+        : be.withinCeiling ? 'The line crosses zero at ' + cv(ceilCovers(be.coversPerDay)) + ' a day.'
         : 'Break-even (' + int(ceilCovers(be.coversPerDay)) + ' a day) sits beyond the right-hand edge.');
     var rows = (r.projection || []).map(function (p) {
       return '<tr><td>' + dec(p.dailyCovers, 1) + '</td><td>' + money(p.netRevenue) + '</td><td>' + money(p.variableCosts + p.fixedCosts) + '</td><td>' +
@@ -817,7 +823,7 @@ footer{border-top:1px solid var(--line);padding:18px 0 28px;color:var(--muted);f
     L.push('Break-Even Builder summary' + (inp.name ? ': ' + inp.name : ''));
     L.push('');
     L.push(be.reachable
-      ? 'Break-even: ' + int(ceilCovers(be.coversPerDay)) + ' covers a day (' + int(Math.ceil(be.coversPerMonth - 1e-9)) + ' a month)'
+      ? 'Break-even: ' + cv(ceilCovers(be.coversPerDay)) + ' a day (' + int(Math.ceil(be.coversPerMonth - 1e-9)) + ' a month)'
       : 'Break-even: not reachable on these numbers');
     if (be.reachable) L.push('Break-even sales: ' + money(be.netRevenue) + ' a month excl. VAT');
     L.push('Contribution margin: ' + pct(r.contributionMarginPct));
@@ -840,7 +846,7 @@ footer{border-top:1px solid var(--line);padding:18px 0 28px;color:var(--muted);f
     $('copyMsg').textContent = ''; $('copyFallback').hidden = true;
     $('copyBtn').textContent = 'Copy summary'; $('copyBtn').classList.remove('ok');
     $('resLive').textContent = be.reachable
-      ? 'Results ready. Break-even is ' + int(ceilCovers(be.coversPerDay)) + ' covers a day.'
+      ? 'Results ready. Break-even is ' + cv(ceilCovers(be.coversPerDay)) + ' a day.'
       : 'Results ready. Break-even is not reachable on these numbers.';
   }
 
@@ -872,7 +878,7 @@ footer{border-top:1px solid var(--line);padding:18px 0 28px;color:var(--muted);f
         if (f.unit === 'toggle') { if (state.toggleTouched[f.key]) tog[f.key] = el(f.key).checked; }
         else if (el(f.key).value !== '') vals[f.key] = el(f.key).value;
       });
-      window.localStorage.setItem(STORE, JSON.stringify({ region: state.region, step: state.step, reached: state.reached, vals: vals, tog: tog }));
+      window.localStorage.setItem(STORE, JSON.stringify({ region: state.region, step: state.step, reached: state.reached, view: state.view || 'form', vals: vals, tog: tog }));
     } catch (e) { /* storage unavailable: carry on without it */ }
   }
   function load() {
@@ -884,11 +890,12 @@ footer{border-top:1px solid var(--line);padding:18px 0 28px;color:var(--muted);f
       Object.keys(d.tog || {}).forEach(function (k) { if (BYKEY[k] && BYKEY[k].unit === 'toggle') { el(k).checked = !!d.tog[k]; state.toggleTouched[k] = true; } });
       state.reached = Math.max(0, Math.min(STEPS.length - 1, Number(d.reached) || 0));
       state.step = Math.max(0, Math.min(state.reached, Number(d.step) || 0));
+      if (d.view === 'results') state.view = 'results';
     } catch (e) { /* ignore */ }
   }
   function clearAll() {
     ALL.forEach(function (f) { if (f.unit !== 'toggle') { el(f.key).value = ''; setErr(f.key, ''); } });
-    state.toggleTouched = {}; state.step = 0; state.reached = 0; lastResult = null; lastInputs = null;
+    state.toggleTouched = {}; state.step = 0; state.reached = 0; state.view = 'form'; lastResult = null; lastInputs = null;
     try { window.localStorage.removeItem(STORE); } catch (e) { /* ignore */ }
     $('formAlert').hidden = true;
     applyRegion();
@@ -896,6 +903,12 @@ footer{border-top:1px solid var(--line);padding:18px 0 28px;color:var(--muted);f
 
   /* ---------- wire up ---------- */
   build(); load(); applyRegion(); renderStep(false);
+  if (state.view === 'results') {
+    state.view = 'form';
+    var allGood = true;
+    for (var si = 0; si < STEPS.length; si++) { if (validateStep(si)) { allGood = false; break; } }
+    if (allGood) calculate(true);
+  }
 
   $('form').addEventListener('submit', function (e) { e.preventDefault(); next(); });
   $('backBtn').addEventListener('click', function () { $('formAlert').hidden = true; goStep(state.step - 1); });
@@ -920,7 +933,17 @@ footer{border-top:1px solid var(--line);padding:18px 0 28px;color:var(--muted);f
   });
   $('regionSeg').addEventListener('change', function (e) {
     if (!PRESETS[e.target.value]) return;
-    state.region = e.target.value; applyRegion(); save();
+    var oldIn = preset().inputs || {};
+    state.region = e.target.value;
+    var newIn = preset().inputs || {};
+    ALL.forEach(function (f) {
+      var node = el(f.key);
+      if (f.unit === 'toggle') { if (state.toggleTouched[f.key] && node.checked === !!oldIn[f.key]) state.toggleTouched[f.key] = false; }
+      else if (f.unit !== 'text' && node.value !== '' && typeof oldIn[f.key] === 'number' && node.value === plain(oldIn[f.key])) {
+        node.value = newIn[f.key] == null ? '' : plain(Number(newIn[f.key]) || 0); setErr(f.key, '');
+      }
+    });
+    applyRegion(); save();
   });
   $('fillBtn').addEventListener('click', fillExample);
   $('startBtn').addEventListener('click', function (e) {
@@ -931,7 +954,7 @@ footer{border-top:1px solid var(--line);padding:18px 0 28px;color:var(--muted);f
   });
   $('editBtn').addEventListener('click', function () {
     $('resultsView').hidden = true; $('formView').hidden = false;
-    state.reached = STEPS.length - 1; goStep(0);
+    state.view = 'form'; state.reached = STEPS.length - 1; goStep(0);
   });
   var resetArmed = null;
   $('resetBtn').addEventListener('click', function () {
